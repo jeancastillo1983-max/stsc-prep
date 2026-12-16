@@ -1,0 +1,47 @@
+/* Castle Safety Coaching design tokens. Contrast ratios checked against WCAG 2.1 AA (see STYLE_GUIDE.md). */
+:root {
+  /* Brand (from the Castle Safety Coaching logo) */
+  --navy: #002442;        /* 15.8:1 on white: headings, header bar, primary buttons */
+  --navy-700: #0B3358;
+  --gold: #E0AA41;        /* accent only: 7.5:1 with navy; NOT for text on white */
+  --gold-text: #7A5800;   /* gold-family text on white: 6.5:1 */
+  --gold-50: #FFF7E6;
+  --silver: #5F6B76;      /* 5.5:1 on white: secondary text, borders that carry meaning */
+  --silver-200: #D5DBE1;
+  --silver-100: #EEF1F4;
+  --green: #0D6C3B;       /* 6.5:1 on white: correct, success, brand cross */
+  --green-50: #D1F0DD;
+  --safety-orange: #C2410C; /* 5.2:1 on white: warnings, misconceptions */
+  --orange-50: #FDE2D2;
+  --red: #B91C1C;         /* 6.5:1 on white: incorrect, emergencies */
+  --red-50: #FBD5D5;
+  --ink: #1F2933;         /* body text: 14.8:1 on white */
+  --ink-muted: #4B5563;   /* 7.6:1 on white */
+  --bg: #F6F7F9;
+  --surface: #FFFFFF;
+
+  /* Domains: each has a color AND an icon AND a label, never color alone (all >= 4.5:1 on white) */
+  --d0: #002442; /* Orientation: compass */
+  --d1: #1D4E89; /* Safety Program Implementation: clipboard */
+  --d2: #B45309; /* Hazard Identification and Control: warning triangle */
+  --d3: #0F766E; /* Health Hazards and Basic IH: lungs/air */
+  --d4: #B91C1C; /* Emergency Preparedness: flame */
+  --d5: #6D28D9; /* Leadership and Ethics: handshake */
+
+  /* Type */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fs-body: 1.0625rem;   /* 17px, never below 16px */
+  --fs-small: 1rem;       /* 16px floor */
+  --fs-h1: clamp(1.5rem, 4.5vw, 2rem);
+  --fs-h2: clamp(1.25rem, 3.6vw, 1.5rem);
+  --lh: 1.55;
+
+  /* Layout */
+  --radius: 12px;
+  --gap: 1rem;
+  --tap: 48px;            /* minimum tap target (WCAG 2.5.5 AAA is 44px; we use 48) */
+  --maxw: 46rem;
+  --shadow: 0 1px 3px rgba(0, 36, 66, .12), 0 1px 2px rgba(0, 36, 66, .08);
+  --focus: 3px solid #E0AA41;
+  --focus-ring: 0 0 0 3px #002442, 0 0 0 6px #E0AA41;
+}
