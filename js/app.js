@@ -26,6 +26,8 @@
   function el(sel, root) { return (root || doc).querySelector(sel); }
   function els(sel, root) { return Array.prototype.slice.call((root || doc).querySelectorAll(sel)); }
   function announce(msg) { live.textContent = ''; setTimeout(function () { live.textContent = msg; }, 30); }
+  function resource(id) { return (C.resources || []).find(function (r) { return r.id === id; }); }
+  function resLink(r) { return '<a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.title) + '<span class="sr-only"> (opens in a new tab)</span></a> <span class="small muted">' + esc(r.source) + '</span>'; }
   function domain(id) { return C.domains.find(function (d) { return d.id === id; }); }
   function lessonById(id) { var r = null; C.modules.forEach(function (m) { m.lessons.forEach(function (l, i) { if (l.id === id) r = { mod: m, lesson: l, index: i }; }); }); return r; }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
@@ -56,7 +58,7 @@
     opts = opts || {};
     var it = opts.item || C.items[id], chosen = null, conf = null, coachShown = !it.coach, name = 'q-' + id.replace(/\W/g, '') + '-' + Math.random().toString(36).slice(2, 6);
     var box = h(
-      (opts.label ? '<p class="eyebrow">' + esc(opts.label) + '</p>' : '') +
+      (opts.label ? '<div class="qhead"><p class="eyebrow">' + esc(opts.label) + '</p>' + (/(\d+) of (\d+)/.test(opts.label) ? '<span class="qbar" aria-hidden="true"><span style="width:' + (100 * (+opts.label.match(/(\d+) of (\d+)/)[1]) / (+opts.label.match(/(\d+) of (\d+)/)[2])) + '%"></span></span>' : '') + '</div>' : '') +
       (opts.badge ? '<p class="ai-badge" role="note">' + esc(opts.badge) + '</p>' : '') +
       (it.worked_steps ? '<div class="card worked"><h3>Partly worked for you</h3><ol>' + it.worked_steps.map(function (s) { return '<li>' + inline(s) + '</li>'; }).join('') + '</ol></div>' : '') +
       '<fieldset class="q" data-item="' + esc(id) + '"><legend>' + inline(it.stem) + '</legend>' +
@@ -86,11 +88,15 @@
       els('.opt', box).forEach(function (o) { var i = +o.dataset.i; if (i === it.key) o.classList.add('correct'); else if (i === chosen) o.classList.add('wrong'); });
       var flag = !correct && conf === 0;
       var fb = el('.fb', box);
-      fb.innerHTML = '<div class="feedback ' + (correct ? 'ok' : 'no') + '"><h3>' + (correct ? 'Correct' : 'Not quite. The best answer is ' + LET[it.key] + '.') + '</h3>' +
-        (flag ? '<p><strong>You were sure, and it was a miss.</strong> That\'s the most useful kind of mistake to find now. This one will come back first in your review.</p>' : '') +
-        (correct && conf === 2 ? '<p>Right, but you were guessing. It will come back soon so it sticks.</p>' : '') +
-        '<ul class="why-list">' + it.options.map(function (o, i) { return '<li><span class="tag">' + LET[i] + (i === it.key ? ' (best answer)' : '') + ':</span> ' + esc(o.r) + '</li>'; }).join('') + '</ul>' +
-        '<p><strong>Coach\'s tip:</strong> ' + esc(it.tip) + '</p>' + (it.ref ? '<p class="small muted">Reference: ' + esc(it.ref) + '</p>' : '') + '</div>';
+      var mine = it.options[chosen], best = it.options[it.key];
+      fb.innerHTML = '<div class="feedback ' + (correct ? 'ok' : 'no') + '"><h3><span class="fb-ico" aria-hidden="true">' + (correct ? '&#10003;' : '&#10007;') + '</span>' + (correct ? 'Correct' : 'Not quite. The best answer is ' + LET[it.key] + '.') + '</h3>' +
+        (flag ? '<p class="fb-note"><strong>You were sure, and it was a miss.</strong> That\'s the most useful kind of mistake to find now. It will come back first in your review.</p>' : '') +
+        (correct && conf === 2 ? '<p class="fb-note">Right, but you were guessing. It will come back soon so it sticks.</p>' : '') +
+        (!correct ? '<div class="fb-block"><p class="fb-label">Why your answer (' + LET[chosen] + ') doesn\'t work</p><p>' + esc(mine.r) + '</p></div>' : '') +
+        '<div class="fb-block good"><p class="fb-label">Why ' + LET[it.key] + ' is the best answer</p><p>' + esc(best.r.replace(/^Correct\.\s*/, '')) + '</p></div>' +
+        '<div class="tipbox"><p class="fb-label">Coach\'s tip</p><p>' + esc(it.tip) + '</p></div>' +
+        '<details class="fb-all"><summary>See the explanation for every option</summary><ul class="why-list">' + it.options.map(function (o, i) { return '<li><span class="tag">' + LET[i] + (i === it.key ? ' (best answer)' : '') + ':</span> ' + esc(o.r) + '</li>'; }).join('') + '</ul></details>' +
+        '<div class="fb-foot">' + (it.ref ? '<p class="small muted">Reference: ' + esc(it.ref) + '</p>' : '') + (it.more && resource(it.more) ? '<p class="go-deeper small"><strong>Go deeper (free):</strong> ' + resLink(resource(it.more)) + '</p>' : '') + '</div></div>';
       fb.focus();
       announce(correct ? 'Correct.' : 'Not quite. The best answer is ' + LET[it.key] + '.');
       var act = el('.actions', box); act.innerHTML = '';
@@ -111,6 +117,7 @@
   /* ---------- layout ---------- */
   function setNav(key) { els('.nav a').forEach(function (a) { if (a.dataset.nav === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
   function page(title, html, navKey) {
+    main.classList.remove('wide');
     main.innerHTML = '<h1 tabindex="-1">' + title + '</h1>' + (html || '');
     doc.title = h('<span>' + title + '</span>').textContent + ' | STS-C Prep';
     setNav(navKey || ''); focusTop();
@@ -132,25 +139,35 @@
   }
 
   function viewHome() {
-    var s = E.state, recs = E.nextBest(), due = E.reviewQueue(12).length, res = E.courseResult();
-    var html = '<div class="card hero"><p class="eyebrow">Your next best 15 minutes</p>' +
-      (recs.length ? '<ul class="plain stack">' + recs.map(function (r) { return '<li><a class="btn gold block" href="' + r.href + '">' + esc(r.text) + '</a></li>'; }).join('') + '</ul>' : '<p>You\'re all caught up. Try a scenario or flip through flashcards.</p>') + '</div>';
-    html += '<div class="card"><h2 style="margin-top:0">Daily Review</h2><p>' + (due ? due + ' question' + (due > 1 ? 's' : '') + ' due today. About 10 minutes, mixed topics.' : 'Nothing due right now. Questions you answer in lessons come back here on a schedule.') + '</p>' +
-      (due ? '<a class="btn" href="#/review">Start review</a>' : '') + '</div>';
-    if (E.weakStatements().length) html += '<div class="card"><h2 style="margin-top:0">Smart practice</h2><p>10 questions aimed at your weakest topics, at the right difficulty for you.' + (C.meta.aiEndpoint ? ' Online, it adds brand-new fact-checked AI questions.' : '') + '</p><a class="btn" href="#/practice">Start smart practice</a><p class="small" style="margin-bottom:.25rem">Or practice one domain:</p><div class="row">' + C.domains.filter(function (d) { return Object.keys(C.items).some(function (id) { return C.items[id].domain === d.id && C.items[id].use !== 'check'; }); }).map(function (d) { return '<a class="btn secondary" href="#/practice/' + d.id + '">' + esc(d.short) + '</a>'; }).join('') + '</div></div>';
-    html += '<div class="card"><h2 style="margin-top:0">Your heat map</h2><ul class="heat">' + C.domains.map(function (d) {
+    var s = E.state, recs = E.nextBest(), due = E.reviewQueue(12).length, res = E.courseResult(), fc = E.fcDue().length;
+    var first = recs[0], rest = recs.slice(1);
+    var hero = '<section class="card hero" aria-labelledby="h-next"><p class="eyebrow">Start here</p><h2 id="h-next" class="hero-title">' + (first ? esc(first.text) : 'You\'re all caught up') + '</h2>' +
+      (first ? '<a class="btn gold big" href="' + first.href + '">Start</a>' : '<p>Try Smart practice or flip through flashcards.</p>') +
+      (rest.length ? '<p class="hero-more">Also good next: ' + rest.map(function (r) { return '<a href="' + r.href + '">' + esc(r.text) + '</a>'; }).join(' · ') + '</p>' : '') + '</section>';
+    function tile(href, icon, title, text, badge) {
+      return '<li><a class="tile" href="' + href + '"><span class="tile-ico" aria-hidden="true">' + icon + '</span><span class="tile-body"><span class="tile-title">' + title + (badge ? ' <span class="badge">' + badge + '</span>' : '') + '</span><span class="tile-text">' + text + '</span></span></a></li>';
+    }
+    var tiles = '<section aria-labelledby="h-study"><h2 id="h-study" class="section-title">Study tools</h2><ul class="tiles">' +
+      tile('#/review', '&#8635;', 'Daily review', due ? due + ' due today, about 10 minutes' : 'Nothing due. Answers you give come back here on a schedule.', due ? due + ' due' : '') +
+      tile('#/practice', '&#9678;', 'Smart practice', '10 questions on your weakest topics' + (C.meta.aiEndpoint ? ', plus new AI questions online' : ''), '') +
+      tile('#/flashcards', '&#9638;', 'Flashcards', fc ? fc + ' cards ready' : 'Key facts to flip through', '') +
+      tile('#/resources', '&#10148;', 'Go deeper', 'Free OSHA, NIOSH and BCSP sources, with QR codes', '') + '</ul></section>';
+    var prog = '<section class="card" aria-labelledby="h-prog"><h2 id="h-prog" class="card-title">Your progress by domain</h2><p class="small muted">Bar = your recent score. % of exam = how much of the test it covers.</p><ul class="heat">' + C.domains.map(function (d) {
       var m = E.mastery(d.id), built = C.modules.some(function (mm) { return mm.domain === d.id && mm.status === 'built'; });
-      return '<li class="lvl-' + m.level + '"><span>' + chip(d.id) + ' <span class="small">' + esc(d.name) + ' (' + d.weight + '% of exam)</span></span>' +
-        '<span class="lvl">' + (m.pct === null ? (built ? 'Not started' : 'Coming soon') : m.label + ', ' + m.pct + '%') + '</span>' +
-        '<span class="bar" aria-hidden="true"><span style="width:' + (m.pct || 0) + '%"></span></span></li>';
+      var status = m.pct === null ? (built ? 'Not started' : 'Practice only') : m.label + ', ' + m.pct + '%';
+      return '<li class="lvl-' + m.level + '"><span class="heat-name">' + chip(d.id) + '<span class="small">' + d.weight + '% of exam</span></span>' +
+        '<span class="lvl">' + status + '</span><span class="bar" aria-hidden="true"><span style="width:' + (m.pct || 0) + '%"></span></span>' +
+        '<a class="heat-link" href="#/practice/' + d.id + '">Practice<span class="sr-only"> ' + esc(d.name) + '</span></a></li>';
     }).join('') + '</ul>';
-    var cal = E.calibration(); if (cal.sureWrong + cal.sureRight > 0) html += '<p class="small"><strong>Confidence check:</strong> when you said "Sure" you were right ' + cal.sureRight + ' times and wrong ' + cal.sureWrong + ' times.</p>';
-    html += '</div>';
-    html += '<div class="card accent"><h2 style="margin-top:0">This week\'s goal</h2>' + (s.grow ? '<p><strong>Goal:</strong> ' + esc(s.grow.g) + '</p><p><strong>I will:</strong> ' + esc(s.grow.w) + '</p><a class="btn secondary" href="#/grow">Update goal</a>' : '<p>Set a goal for the week using GROW. It takes 3 minutes.</p><a class="btn secondary" href="#/grow">Set my goal</a>') + '</div>';
-    html += '<h2>Modules</h2><p class="small muted">Course progress: ' + res.done + ' of ' + res.total + ' available lessons mastered.</p>' + C.modules.filter(function (m) { return m.status === 'built'; }).map(moduleCard).join('') +
-      '<details class="card"><summary>Coming in the next builds (' + C.modules.filter(function (m) { return m.status !== 'built'; }).length + ' modules)</summary>' + C.modules.filter(function (m) { return m.status !== 'built'; }).map(function (m) { var nq = m.domain ? bankCount(m.domain) : 0; return '<h3>' + esc(m.title) + '</h3><p class="small">' + esc(m.note || '') + '</p>' + (nq ? '<p><a class="btn secondary" href="#/practice/' + m.domain + '">Practice ' + nq + ' questions now</a></p>' : ''); }).join('') + '</details>';
-    html += '<p class="disclaimer">' + esc(C.meta.disclaimer) + '</p>';
+    var cal = E.calibration(); if (cal.sureWrong + cal.sureRight > 0) prog += '<p class="small"><strong>Confidence check:</strong> when you said "Sure" you were right ' + cal.sureRight + ' times and wrong ' + cal.sureWrong + ' times.</p>';
+    prog += '</section>';
+    var goal = '<section class="card accent" aria-labelledby="h-goal"><h2 id="h-goal" class="card-title">This week\'s goal</h2>' + (s.grow ? '<p><strong>Goal:</strong> ' + esc(s.grow.g) + '</p><p><strong>I will:</strong> ' + esc(s.grow.w) + '</p><a class="btn secondary" href="#/grow">Update goal</a>' : '<p>Set one goal for the week. It takes 3 minutes.</p><a class="btn secondary" href="#/grow">Set my goal</a>') + '</section>';
+    var mods = '<section aria-labelledby="h-mods"><h2 id="h-mods" class="section-title">Lessons</h2><p class="small muted">' + res.done + ' of ' + res.total + ' available lessons mastered.</p>' + C.modules.filter(function (m) { return m.status === 'built'; }).map(moduleCard).join('') +
+      '<details class="card"><summary>Coming next (' + C.modules.filter(function (m) { return m.status !== 'built'; }).length + ' modules)</summary>' + C.modules.filter(function (m) { return m.status !== 'built'; }).map(function (m) { var nq = m.domain ? bankCount(m.domain) : 0; return '<h3>' + esc(m.title) + '</h3><p class="small">' + esc(m.note || '') + '</p>' + (nq ? '<p><a class="btn secondary" href="#/practice/' + m.domain + '">Practice ' + nq + ' questions now</a></p>' : ''); }).join('') + '</details></section>';
+    var html = '<div class="home-grid"><div class="col-main">' + hero + tiles + mods + '</div><aside class="col-side" aria-label="Progress and goal">' + prog + goal + '</aside></div>' +
+      '<p class="disclaimer">' + esc(C.meta.disclaimer) + '</p>';
     page('STS-C Exam Prep', html, 'home');
+    main.classList.add('wide');
   }
   function bankCount(d) { return Object.keys(C.items).filter(function (id) { return C.items[id].use === 'bank' && C.items[id].domain === d; }).length; }
   function moduleCard(mod) {
@@ -214,7 +231,8 @@
       case 'see':
         add('<div class="card"><p><strong>Why this matters to you:</strong> ' + inline(l.why) + '</p></div>' + figure(l.visual)); host.appendChild(nav()); break;
       case 'read':
-        add('<div class="card">' + fmt(l.explain) + '</div>'); host.appendChild(nav()); break;
+        var lr = (C.resources || []).filter(function (r) { return (l.statements || []).some(function (st) { return r.statements.indexOf(st) >= 0; }); });
+        add('<div class="card">' + fmt(l.explain) + '</div>' + (lr.length ? '<div class="card go-deeper"><h3>Go deeper (free, optional)</h3><ul class="plain">' + lr.map(function (r) { return '<li>' + resLink(r) + '</li>'; }).join('') + '</ul></div>' : '')); host.appendChild(nav()); break;
       case 'worked':
         var we = l.worked_example, shown = 1;
         add('<div class="card worked"><h2 style="margin-top:0">' + esc(we.title) + '</h2><ol id="wsteps"></ol><div class="row"><button class="btn secondary" type="button" id="more">Show next step</button></div></div>');
@@ -338,7 +356,7 @@
     var LEN = 10, n = 0, right = 0, aiCount = 0, recent = [], stems = [];
     E.state.loc = '#/practice' + (D ? '/' + D.id : '');
     var mode = C.meta.aiEndpoint ? 'Online, this mixes in brand-new questions written by AI from the course\'s verified facts. If you\'re offline or the service is busy, you\'ll get course questions instead.' : 'Questions come from the course bank, picked for your weakest topics.';
-    page(D ? 'Practice: ' + D.name : 'Smart practice', '<p>' + LEN + ' questions aimed at your weakest ' + (D ? 'topics in this domain' : 'blueprint topics') + '. They get harder when you get two right in a row, and easier after a miss.</p><p class="small muted">' + mode + '</p><div id="sp"></div>', 'home');
+    page(D ? 'Practice: ' + D.name : 'Smart practice', '<details class="howto"><summary>How this works</summary><p>' + LEN + ' questions aimed at your weakest ' + (D ? 'topics in this domain' : 'blueprint topics') + '. They get harder when you get two right in a row, and easier after a miss.</p><p class="small muted">' + mode + '</p></details><div id="sp"></div>', 'home');
     var host = el('#sp');
     if (!E.weakStatements().filter(function (s) { return !D || s.split('-')[0] === D.id; }).length) { host.innerHTML = '<div class="card"><p>Start a lesson first. Smart practice works on the topics you\'ve reached.</p><a class="btn" href="#/home">Home</a></div>'; return; }
     aiPrefetch(stems, D);
@@ -435,6 +453,7 @@
       var o = E.state.sc[s.id]; return '<li><a href="#/scenario/' + s.id + '"><span class="status" aria-hidden="true">' + icon(s.domain) + '</span><span class="title">' + esc(s.title) + '<span class="meta"> · ' + esc(domain(s.domain).short) + (o ? ' · finished' : '') + '</span></span></a></li>';
     }).join('') + '</ul></div>' +
       '<div class="card"><h2 style="margin-top:0">Two foremen disagree</h2><ul class="lesson-list">' + C.debates.map(function (d) { return '<li><a href="#/debate/' + d.id + '"><span class="status" aria-hidden="true">' + icon(d.domain) + '</span><span class="title">' + esc(d.title) + '</span></a></li>'; }).join('') + '</ul></div>' +
+      '<div class="card"><h2 style="margin-top:0">Go deeper</h2><p>About 20 free official sources (OSHA, NIOSH, BCSP) for the highest-impact topics, with a printable QR sheet.</p><a class="btn secondary" href="#/resources">Open the list</a></div>' +
       '<div class="card"><h2 style="margin-top:0">Printables</h2><ul>' + C.printables.map(function (p) { return '<li><a href="' + p.href + '" target="_blank" rel="noopener">' + esc(p.title) + '</a></li>'; }).join('') + '</ul></div>' +
       '<div class="card photo-slot"><h2 style="margin-top:0">Jobsite photo hazard hunts</h2><p>Coming soon. These will use real, redacted jobsite photos, each with a text version, once the photos are supplied and their answer keys are confirmed by a safety professional.</p></div>' +
       '<div class="card"><h2 style="margin-top:0">Your goal and glossary</h2><div class="row"><a class="btn secondary" href="#/grow">Weekly goal (GROW)</a><a class="btn secondary" href="#/glossary">Glossary</a></div></div>' +
@@ -481,6 +500,17 @@
       el('#dx').innerHTML = '<div class="card accent"><h2 style="margin-top:0">Expert view</h2>' + fmt(d.expert) + '</div>'; el('#dx').focus();
     });
   }
+  function viewResources() {
+    var html = '<p>Free, official sources for the highest-impact topics only. Each one was opened and read to confirm it supports what the course teaches. On paper, use the <a href="print/go-deeper.html" target="_blank" rel="noopener">printable QR sheet</a>.</p>';
+    C.domains.forEach(function (d) {
+      var rs = (C.resources || []).filter(function (r) { return r.domain === d.id; });
+      if (!rs.length) return;
+      html += '<div class="card"><h2 class="card-title">' + chip(d.id) + ' ' + esc(d.name) + '</h2><ul class="res-list">' + rs.map(function (r) {
+        return '<li><p class="res-title">' + resLink(r) + '</p><p class="small"><span class="tag-kind">' + esc(r.kind) + '</span> ' + esc(r.supports) + '</p></li>';
+      }).join('') + '</ul></div>';
+    });
+    page('Go deeper', html, 'more');
+  }
   function viewGlossary() {
     page('Glossary', '<dl>' + Object.keys(C.glossary).sort(function (a, b) { return a.localeCompare(b); }).map(function (k) { return '<div class="card"><dt><strong>' + esc(k) + '</strong></dt><dd style="margin:0">' + esc(C.glossary[k]) + '</dd></div>'; }).join('') + '</dl>', 'more');
   }
@@ -501,6 +531,7 @@
       case 'scenario': return viewScenario(parts[1]);
       case 'debate': return viewDebate(parts[1]);
       case 'glossary': return viewGlossary();
+      case 'resources': return viewResources();
       default: E.state.loc = ''; return viewHome();
     }
   }
