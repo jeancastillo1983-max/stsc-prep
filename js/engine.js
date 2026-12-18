@@ -40,6 +40,8 @@
     var s = JSON.stringify(o);
     if (s.length > limit) { o.jr = []; o.trim = 1; s = JSON.stringify(o); }            // journal stays on this device only
     if (s.length > limit && o.ai && o.ai.h) { o.ai.h = o.ai.h.slice(-15); s = JSON.stringify(o); }   // smart-practice history
+    if (s.length > limit && o.xlast) { delete o.xlast; s = JSON.stringify(o); }                     // last exam review stays local
+    if (s.length > limit && o.xh) { o.xh = o.xh.slice(-2); s = JSON.stringify(o); }                    // exam history
     if (s.length > limit) { o.db = {}; o.sc = {}; s = JSON.stringify(o); }
     if (s.length > limit) { Object.keys(o.dm).forEach(function (k) { o.dm[k] = o.dm[k].slice(-10); }); s = JSON.stringify(o); }
     return s;
@@ -243,6 +245,40 @@
         return { id: pool[0], stmt: s, level: lv };
       }
       return null;
+    },
+
+    /* ---------- final exam ----------
+       state.ex = { t: start ms, sd: seed, a: answers ('-' or '0'-'3', one char per question), f: flagged positions, c: current position }
+       state.xh = [{ d: finish ms, s: score %, n: correct, dm: { D1: % ... } }] (last 5) */
+    examOrder: function (seed) {
+      var ids = C.exam.ids.slice(), r = seed >>> 0;
+      function rnd() { r = (r + 0x6D2B79F5) >>> 0; var t = r; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+      for (var i = ids.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)); var x = ids[i]; ids[i] = ids[j]; ids[j] = x; }
+      return ids;
+    },
+    examStart: function () { state.ex = { t: Date.now(), sd: Math.floor(Math.random() * 1e9), a: new Array(C.exam.count + 1).join('-'), f: [], c: 0 }; E.save(); return state.ex; },
+    examLeftMs: function () { var x = state.ex; return x ? Math.max(0, x.t + C.exam.minutes * 60000 - Date.now()) : 0; },
+    examAnswer: function (pos, opt) { var x = state.ex; x.a = x.a.slice(0, pos) + String(opt) + x.a.slice(pos + 1); },
+    examFlag: function (pos) { var x = state.ex, k = x.f.indexOf(pos); if (k >= 0) x.f.splice(k, 1); else x.f.push(pos); return k < 0; },
+    examSubmit: function () {
+      var x = state.ex; if (!x) return null;
+      var order = E.examOrder(x.sd), right = 0, per = {}, rows = [];
+      order.forEach(function (id, i) {
+        var it = C.exam.items[id], ch = x.a[i] === '-' ? null : +x.a[i], ok = ch === it.key;
+        var d = per[it.domain] || (per[it.domain] = { r: 0, n: 0 }); d.n++; if (ok) { d.r++; right++; }
+        state.dm[it.domain] = ((state.dm[it.domain] || '') + (ok ? '1' : '0')).slice(-20);
+        rows.push({ id: id, chosen: ch, ok: ok });
+      });
+      var dm = {}; Object.keys(per).forEach(function (k) { dm[k] = Math.round(100 * per[k].r / per[k].n); });
+      var res = { d: Date.now(), s: Math.round(100 * right / order.length), n: right, dm: dm, used: Math.min(C.exam.minutes, Math.round((Date.now() - x.t) / 60000)) };
+      state.xh = (state.xh || []).concat([res]).slice(-5);
+      state.xlast = { sd: x.sd, a: x.a };   // kept so the learner can review the last attempt
+      delete state.ex; E.save();
+      return { result: res, rows: rows, per: per };
+    },
+    examLastRows: function () {
+      var l = state.xlast; if (!l) return null;
+      return E.examOrder(l.sd).map(function (id, i) { var ch = l.a[i] === '-' ? null : +l.a[i]; return { id: id, chosen: ch, ok: ch === C.exam.items[id].key }; });
     },
 
     /* ---------- flashcards ---------- */

@@ -118,6 +118,7 @@
   function setNav(key) { els('.nav a').forEach(function (a) { if (a.dataset.nav === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
   function page(title, html, navKey) {
     main.classList.remove('wide');
+    if (typeof XT !== 'undefined' && XT && !/^#\/exam/.test(location.hash)) { clearInterval(XT); XT = null; }
     main.innerHTML = '<h1 tabindex="-1">' + title + '</h1>' + (html || '');
     doc.title = h('<span>' + title + '</span>').textContent + ' | STS-C Prep';
     setNav(navKey || ''); focusTop();
@@ -151,6 +152,7 @@
       tile('#/review', '&#8635;', 'Daily review', due ? due + ' question' + (due > 1 ? 's' : '') + ' due today' : 'Nothing due. Answers you give come back here on a schedule.', due ? due + ' due' : '') +
       tile('#/practice', '&#9678;', 'Smart practice', '10 questions on your weakest topics' + (C.meta.aiEndpoint ? ', plus new AI questions online' : ''), '') +
       tile('#/flashcards', '&#9638;', 'Flashcards', fc ? fc + ' cards ready' : 'Key facts to flip through', '') +
+      tile('#/exam', '&#9998;', 'Practice exam', E.state.ex ? 'In progress. Tap to resume.' : C.exam.count + ' questions, ' + (C.exam.minutes / 60) + ' hours, like the real STS-C', E.state.ex ? 'in progress' : '') +
       tile('#/resources', '&#10148;', 'Go deeper', 'Free OSHA, NIOSH and BCSP sources, with QR codes', '') + '</ul></section>';
     var prog = '<section class="card" aria-labelledby="h-prog"><h2 id="h-prog" class="card-title">Your progress by domain</h2><p class="small muted">Bar = your recent score. % of exam = how much of the test it covers.</p><ul class="heat">' + C.domains.map(function (d) {
       var m = E.mastery(d.id), built = C.modules.some(function (mm) { return mm.domain === d.id && mm.status === 'built'; });
@@ -394,6 +396,100 @@
     })();
   }
 
+
+  /* ----- final practice exam (timed, BCSP-style: no feedback until the end) ----- */
+  var XT = null;
+  function fmtMs(ms) { var t = Math.ceil(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (sec < 10 ? '0' : '') + sec; }
+  function examWeights() { return C.domains.map(function (d) { var n = C.exam.ids.filter(function (id) { return C.exam.items[id].domain === d.id; }).length; return { d: d, n: n }; }); }
+  function viewExam(sub) {
+    var X = C.exam; if (!X || !X.count) return page('Practice exam', '<p>The practice exam isn\'t available in this build.</p>', 'home');
+    if (sub === 'results') return viewExamResults(null);
+    if (E.state.ex) { if (E.examLeftMs() <= 0) { var out = E.examSubmit(); return viewExamResults(out); } return examQuestion(); }
+    var last = (E.state.xh || []).slice(-1)[0];
+    var html = '<div class="card hero"><p class="eyebrow">Final practice exam</p><h2 class="hero-title">' + X.count + ' questions · ' + (X.minutes / 60) + ' hours · all five domains</h2>' +
+      '<button type="button" class="btn gold big" id="xstart">Start the exam</button></div>' +
+      '<div class="card"><h2 class="card-title">How it works, like the real STS-C</h2><ul>' +
+      '<li>Single best answer, four options. No feedback until you finish.</li>' +
+      '<li>The clock runs for ' + (X.minutes / 60) + ' hours from the moment you start, even if you leave the page. Your answers are saved as you go.</li>' +
+      '<li>Flag any question to come back to it. Use <strong>Review all</strong> to jump around and see what\'s unanswered.</li>' +
+      '<li>Wrong answers don\'t cost extra, so answer every question.</li>' +
+      '<li>These 100 questions are never used in lessons or practice, so the score is a fair check.</li></ul>' +
+      '<p class="small muted">' + esc(X.readyNote) + ' ' + esc(X.countNote) + '</p></div>' +
+      '<div class="card"><h2 class="card-title">Questions by domain (STSC7 blueprint)</h2><table class="xtable"><thead><tr><th scope="col">Domain</th><th scope="col">Questions</th></tr></thead><tbody>' +
+      examWeights().map(function (w) { return '<tr><td>' + chip(w.d.id) + ' ' + esc(w.d.name) + '</td><td>' + w.n + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      (last ? '<div class="card"><h2 class="card-title">Your last attempt</h2><p><strong>' + last.s + '%</strong> (' + last.n + ' of ' + X.count + ') on ' + new Date(last.d).toLocaleDateString() + '.</p><a class="btn secondary" href="#/exam/results">See results and review</a></div>' : '');
+    page('Practice exam', html, 'home');
+    el('#xstart').addEventListener('click', function () { E.examStart(); examQuestion(); });
+  }
+  function examTimer(host) {
+    if (XT) clearInterval(XT);
+    var warned = {};
+    function tick() {
+      var t = el('#xtime'); if (!t || !E.state.ex) { clearInterval(XT); XT = null; return; }
+      var left = E.examLeftMs(); t.textContent = fmtMs(left);
+      [30, 10, 5, 1].forEach(function (m) { if (left <= m * 60000 && !warned[m]) { warned[m] = 1; if (left > (m - 1) * 60000 + 1000 || m === 1) announce(m + ' minute' + (m > 1 ? 's' : '') + ' left.'); } });
+      if (left <= 60000 * 5) t.parentNode.classList.add('low');
+      if (left <= 0) { clearInterval(XT); XT = null; announce('Time is up. Your exam was submitted.'); viewExamResults(E.examSubmit()); }
+    }
+    tick(); XT = setInterval(tick, 1000);
+  }
+  function examQuestion(showGrid) {
+    var x = E.state.ex, order = E.examOrder(x.sd), N = order.length, pos = Math.max(0, Math.min(N - 1, x.c || 0));
+    var answered = x.a.split('').filter(function (c) { return c !== '-'; }).length;
+    var bar = '<div class="xbar"><span class="xtime" role="timer" aria-label="Time left"><span aria-hidden="true">&#9201;</span> <span id="xtime"></span></span><span class="xcount">' + answered + ' of ' + N + ' answered</span><button type="button" class="btn secondary" id="xgrid" aria-expanded="' + (showGrid ? 'true' : 'false') + '">' + (showGrid ? 'Back to question' : 'Review all') + '</button></div>';
+    if (showGrid) {
+      var html = bar + '<h2 class="card-title">Review all questions</h2><p class="small">Tap a number to go to it. <span class="xkey"><span class="xs ans"></span> answered</span> <span class="xkey"><span class="xs flag"></span> flagged</span> <span class="xkey"><span class="xs"></span> not answered</span></p><ol class="xgrid">' +
+        order.map(function (id, i) { var a = x.a[i] !== '-', f = x.f.indexOf(i) >= 0; return '<li><button type="button" data-go="' + i + '" class="xs' + (a ? ' ans' : '') + (f ? ' flag' : '') + (i === pos ? ' cur' : '') + '" aria-label="Question ' + (i + 1) + (a ? ', answered' : ', not answered') + (f ? ', flagged' : '') + '">' + (i + 1) + '</button></li>'; }).join('') + '</ol>' +
+        '<div class="card"><p><strong>' + (N - answered) + '</strong> not answered · <strong>' + x.f.length + '</strong> flagged.</p><button type="button" class="btn gold" id="xsubmit">Submit exam</button></div>';
+      page('Practice exam', html, 'home'); main.classList.add('wide');
+      els('[data-go]').forEach(function (b) { b.addEventListener('click', function () { x.c = +b.dataset.go; E.save(); examQuestion(); }); });
+    } else {
+      var id = order[pos], it = C.exam.items[id], name = 'xq' + pos, ch = x.a[pos] === '-' ? null : +x.a[pos], fl = x.f.indexOf(pos) >= 0;
+      var html2 = bar + '<div class="qhead"><p class="eyebrow">Question ' + (pos + 1) + ' of ' + N + '</p><span class="qbar" aria-hidden="true"><span style="width:' + (100 * (pos + 1) / N) + '%"></span></span></div>' +
+        '<fieldset class="q" data-exam="' + esc(id) + '"><legend>' + inline(it.stem) + '</legend>' +
+        it.options.map(function (o, i) { return '<label class="opt" data-i="' + i + '"><input type="radio" name="' + name + '" value="' + i + '"' + (ch === i ? ' checked' : '') + '><span class="letter">' + LET[i] + '</span><span>' + esc(o.t) + '</span></label>'; }).join('') + '</fieldset>' +
+        '<div class="xnav actions"><button type="button" class="btn secondary" id="xprev"' + (pos === 0 ? ' disabled' : '') + '>Previous</button><button type="button" class="btn secondary flagbtn" id="xflag" aria-pressed="' + fl + '">' + (fl ? '&#9873; Flagged' : '&#9872; Flag') + '</button>' +
+        (pos < N - 1 ? '<button type="button" class="btn" id="xnext">Next</button>' : '<button type="button" class="btn gold" id="xend">Review and submit</button>') + '</div>';
+      page('Practice exam', html2, 'home');
+      els('input', main).forEach(function (inp) { inp.addEventListener('change', function () { E.examAnswer(pos, +inp.value); E.save(); var c = el('.xcount'); if (c) c.textContent = x.a.split('').filter(function (q) { return q !== '-'; }).length + ' of ' + N + ' answered'; }); });
+      el('#xflag').addEventListener('click', function () { var on = E.examFlag(pos); E.save(); this.setAttribute('aria-pressed', on); this.innerHTML = on ? '&#9873; Flagged' : '&#9872; Flag'; announce(on ? 'Flagged.' : 'Flag removed.'); });
+      var pv = el('#xprev'); if (pv) pv.addEventListener('click', function () { x.c = pos - 1; E.save(); examQuestion(); });
+      var nx = el('#xnext'); if (nx) nx.addEventListener('click', function () { x.c = pos + 1; E.save(); examQuestion(); });
+      var en = el('#xend'); if (en) en.addEventListener('click', function () { examQuestion(true); });
+    }
+    el('#xgrid').addEventListener('click', function () { examQuestion(!showGrid); });
+    var sb = el('#xsubmit');
+    if (sb) sb.addEventListener('click', function () {
+      var left = N - x.a.split('').filter(function (c) { return c !== '-'; }).length;
+      if (left && !sb.dataset.armed) { sb.dataset.armed = '1'; sb.textContent = left + ' unanswered. Tap again to submit anyway'; announce(sb.textContent); return; }
+      viewExamResults(E.examSubmit());
+    });
+    examTimer();
+  }
+  function viewExamResults(out) {
+    if (XT) { clearInterval(XT); XT = null; }
+    var X = C.exam, last = (E.state.xh || []).slice(-1)[0], rows = out ? out.rows : E.examLastRows();
+    if (!last || !rows) return page('Exam results', '<div class="card"><p>No finished exam yet.</p><a class="btn" href="#/exam">Go to the practice exam</a></div>', 'home');
+    var ready = last.s >= X.readyPct ? ['ok', 'Strong result. You look ready for exam day.'] : last.s >= X.readyPct - 10 ? ['mid', 'Close. Shore up your weakest domains, then retake.'] : ['no', 'Keep studying. Work on the weakest domains below, then retake.'];
+    var doms = C.domains.map(function (d) { return { d: d, p: last.dm[d.id], n: rows.filter(function (r) { return C.exam.items[r.id].domain === d.id; }).length }; }).filter(function (x) { return x.n; });
+    var weakest = doms.slice().sort(function (a, b) { return a.p - b.p; })[0];
+    var html = '<div class="card result ' + ready[0] + '"><p class="eyebrow">Your score</p><p class="bigscore">' + last.s + '%</p><p><strong>' + last.n + ' of ' + rows.length + ' correct</strong> · ' + last.used + ' of ' + X.minutes + ' minutes used</p><p>' + ready[1] + '</p><p class="small muted">' + esc(X.readyNote) + '</p></div>' +
+      '<div class="card"><h2 class="card-title">By domain</h2><ul class="heat">' + doms.map(function (x) {
+        var lv = x.p >= 80 ? 'high' : x.p >= 60 ? 'mid' : 'low';
+        return '<li class="lvl-' + lv + '"><span class="heat-name">' + chip(x.d.id) + '<span class="small">' + x.n + ' questions</span></span><span class="lvl">' + x.p + '%</span><span class="bar" aria-hidden="true"><span style="width:' + x.p + '%"></span></span><a class="heat-link" href="#/practice/' + x.d.id + '">Practice<span class="sr-only"> ' + esc(x.d.name) + '</span></a></li>';
+      }).join('') + '</ul>' + (weakest ? '<p><a class="btn" href="#/practice/' + weakest.d.id + '">Practice my weakest domain: ' + esc(weakest.d.short) + '</a></p>' : '') + '</div>' +
+      '<h2 class="section-title">Review every question</h2><div class="row"><button type="button" class="btn secondary" id="xmiss" aria-pressed="false">Show missed only</button><a class="btn secondary" href="#/exam">Retake the exam</a></div><ol class="xreview">' +
+      rows.map(function (r, i) {
+        var it = C.exam.items[r.id];
+        return '<li class="' + (r.ok ? 'ok' : 'miss') + '"><details><summary><span class="fb-ico" aria-hidden="true">' + (r.ok ? '&#10003;' : '&#10007;') + '</span><span>Q' + (i + 1) + ' ' + (r.ok ? 'Correct' : r.chosen === null ? 'Not answered' : 'Missed') + ': ' + esc(it.stem.length > 90 ? it.stem.slice(0, 88) + '…' : it.stem) + '</span></summary>' +
+          '<p><strong>' + inline(it.stem) + '</strong></p><ul class="why-list">' + it.options.map(function (o, k) { return '<li' + (k === it.key ? ' class="good"' : k === r.chosen ? ' class="bad"' : '') + '><span class="tag">' + LET[k] + (k === it.key ? ' (best answer)' : '') + (k === r.chosen ? ' (your answer)' : '') + ':</span> ' + esc(o.t) + '<br><span class="small">' + esc(o.r) + '</span></li>'; }).join('') + '</ul>' +
+          '<div class="tipbox"><p class="fb-label">Coach\'s tip</p><p>' + esc(it.tip) + '</p></div><p class="small muted">Reference: ' + esc(it.ref) + '</p>' + (it.more && resource(it.more) ? '<p class="go-deeper small"><strong>Go deeper (free):</strong> ' + resLink(resource(it.more)) + '</p>' : '') + '</details></li>';
+      }).join('') + '</ol>';
+    page('Exam results', html, 'home');
+    el('#xmiss').addEventListener('click', function () { var on = this.getAttribute('aria-pressed') !== 'true'; this.setAttribute('aria-pressed', on); this.textContent = on ? 'Show all questions' : 'Show missed only'; main.querySelector('.xreview').classList.toggle('missed-only', on); });
+    if (location.hash !== '#/exam/results') history.replaceState(null, '', '#/exam/results');
+  }
+
   /* ----- flashcards ----- */
   function viewFlash() {
     var due = shuffle(E.fcDue()), i = 0;
@@ -524,6 +620,7 @@
       case 'lesson': return viewLesson(parts[1], parts[2]);
       case 'review': return viewReview();
       case 'practice': return viewPractice(parts[1]);
+      case 'exam': return viewExam(parts[1]);
       case 'flashcards': return viewFlash();
       case 'journal': return viewJournal();
       case 'grow': return viewGrow();
