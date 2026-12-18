@@ -148,7 +148,7 @@
       return '<li><a class="tile" href="' + href + '"><span class="tile-ico" aria-hidden="true">' + icon + '</span><span class="tile-body"><span class="tile-title">' + title + (badge ? ' <span class="badge">' + badge + '</span>' : '') + '</span><span class="tile-text">' + text + '</span></span></a></li>';
     }
     var tiles = '<section aria-labelledby="h-study"><h2 id="h-study" class="section-title">Study tools</h2><ul class="tiles">' +
-      tile('#/review', '&#8635;', 'Daily review', due ? due + ' due today, about 10 minutes' : 'Nothing due. Answers you give come back here on a schedule.', due ? due + ' due' : '') +
+      tile('#/review', '&#8635;', 'Daily review', due ? due + ' question' + (due > 1 ? 's' : '') + ' due today' : 'Nothing due. Answers you give come back here on a schedule.', due ? due + ' due' : '') +
       tile('#/practice', '&#9678;', 'Smart practice', '10 questions on your weakest topics' + (C.meta.aiEndpoint ? ', plus new AI questions online' : ''), '') +
       tile('#/flashcards', '&#9638;', 'Flashcards', fc ? fc + ' cards ready' : 'Key facts to flip through', '') +
       tile('#/resources', '&#10148;', 'Go deeper', 'Free OSHA, NIOSH and BCSP sources, with QR codes', '') + '</ul></section>';
@@ -161,7 +161,7 @@
     }).join('') + '</ul>';
     var cal = E.calibration(); if (cal.sureWrong + cal.sureRight > 0) prog += '<p class="small"><strong>Confidence check:</strong> when you said "Sure" you were right ' + cal.sureRight + ' times and wrong ' + cal.sureWrong + ' times.</p>';
     prog += '</section>';
-    var goal = '<section class="card accent" aria-labelledby="h-goal"><h2 id="h-goal" class="card-title">This week\'s goal</h2>' + (s.grow ? '<p><strong>Goal:</strong> ' + esc(s.grow.g) + '</p><p><strong>I will:</strong> ' + esc(s.grow.w) + '</p><a class="btn secondary" href="#/grow">Update goal</a>' : '<p>Set one goal for the week. It takes 3 minutes.</p><a class="btn secondary" href="#/grow">Set my goal</a>') + '</section>';
+    var goal = '<section class="card accent" aria-labelledby="h-goal"><h2 id="h-goal" class="card-title">This week\'s goal</h2>' + (s.grow ? '<p><strong>Goal:</strong> ' + esc(s.grow.g) + '</p><p><strong>I will:</strong> ' + esc(s.grow.w) + '</p><a class="btn secondary" href="#/grow">Update goal</a>' : '<p>Set one goal for the week.</p><a class="btn secondary" href="#/grow">Set my goal</a>') + '</section>';
     var mods = '<section aria-labelledby="h-mods"><h2 id="h-mods" class="section-title">Lessons</h2><p class="small muted">' + res.done + ' of ' + res.total + ' available lessons mastered.</p>' + C.modules.filter(function (m) { return m.status === 'built'; }).map(moduleCard).join('') +
       '<details class="card"><summary>Coming next (' + C.modules.filter(function (m) { return m.status !== 'built'; }).length + ' modules)</summary>' + C.modules.filter(function (m) { return m.status !== 'built'; }).map(function (m) { var nq = m.domain ? bankCount(m.domain) : 0; return '<h3>' + esc(m.title) + '</h3><p class="small">' + esc(m.note || '') + '</p>' + (nq ? '<p><a class="btn secondary" href="#/practice/' + m.domain + '">Practice ' + nq + ' questions now</a></p>' : ''); }).join('') + '</details></section>';
     var html = '<div class="home-grid"><div class="col-main">' + hero + tiles + mods + '</div><aside class="col-side" aria-label="Progress and goal">' + prog + goal + '</aside></div>' +
@@ -179,7 +179,7 @@
       '<ul class="lesson-list">' + mod.lessons.map(function (l, i) {
         var ok = E.lessonDone(l.id), open = E.isUnlocked(mod, i);
         var status = ok ? '✓' : (i + 1);
-        var label = esc(l.title) + '<span class="meta"> · ' + l.minutes + ' min' + (ok ? ' · mastered' : '') + '</span>';
+        var label = esc(l.title) + (ok ? '<span class="meta"> · mastered</span>' : '');
         return '<li class="' + (ok ? 'done' : '') + '">' + (open ? '<a href="#/lesson/' + l.id + '"><span class="status" aria-hidden="true">' + status + '</span><span class="title">' + label + '</span></a>' :
           '<a href="#/lesson/' + l.id + '" class="locked"><span class="status" aria-hidden="true">' + status + '</span><span class="title">' + label + '<span class="meta"> · locked (or test out)</span></span></a>') + '</li>';
       }).join('') + '</ul>' + (mod.summary ? '<p><a href="' + mod.summary + '" target="_blank" rel="noopener">One-page summary (printable)</a></p>' : '') + '</div>';

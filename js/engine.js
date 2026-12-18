@@ -167,7 +167,7 @@
     calibration: function () { var c = state.cal; return { sureRight: c[0], sureWrong: c[1], thinkRight: c[2], thinkWrong: c[3], guessRight: c[4], guessWrong: c[5] }; },
     nextBest: function () {
       var recs = [], due = E.reviewQueue(12);
-      if (due.length) recs.push({ kind: 'review', text: 'Daily Review: ' + due.length + ' question' + (due.length > 1 ? 's are' : ' is') + ' due (about ' + Math.max(3, Math.round(due.length * 0.8)) + ' min).', href: '#/review' });
+      if (due.length) recs.push({ kind: 'review', text: 'Daily Review: ' + due.length + ' question' + (due.length > 1 ? 's are' : ' is') + ' due.', href: '#/review' });
       // weakest started built domain
       var weakest = null;
       C.domains.forEach(function (d) { var m = E.mastery(d.id); if (m.pct !== null && (!weakest || m.pct < weakest.m.pct)) weakest = { d: d, m: m }; });
@@ -182,7 +182,7 @@
         mod.lessons.forEach(function (l, i) { if (!nextLesson && l.kind !== 'diagnostic' && !E.lessonDone(l.id) && E.isUnlocked(mod, i)) nextLesson = { mod: mod, l: l }; });
       });
       if (weakest && weakest.m.pct < 80) recs.push({ kind: 'weak', text: 'Your weakest area so far is ' + weakest.d.name + ' (' + weakest.m.pct + '%).' + (nextLesson && nextLesson.mod.domain === weakest.d.id ? '' : ' Review its flashcards.'), href: nextLesson && nextLesson.mod.domain === weakest.d.id ? '#/lesson/' + nextLesson.l.id : '#/flashcards' });
-      if (nextLesson) recs.push({ kind: 'lesson', text: 'Next lesson: ' + nextLesson.l.title + ' (' + nextLesson.l.minutes + ' min).', href: '#/lesson/' + nextLesson.l.id });
+      if (nextLesson) recs.push({ kind: 'lesson', text: 'Next lesson: ' + nextLesson.l.title, href: '#/lesson/' + nextLesson.l.id });
       var cal = E.calibration(); if (cal.sureWrong >= 3) recs.push({ kind: 'cal', text: 'You were "Sure" and wrong ' + cal.sureWrong + ' times. Those questions come back first in review.', href: '#/review' });
       return recs.slice(0, 3);
     },
